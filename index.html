@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Din Politiska Vägvisare (AI-version)</title>
+    <!-- Korrekt länk till Tailwind CSS för styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Länkar till Google Fonts för ett snyggare typsnitt -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&display=swap" rel="stylesheet">
+    <style>
+        /* Grundläggande stil för att använda det nya typsnittet och animationer */
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        .fade-in {
+            animation: fadeIn 0.5s ease-in-out;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .loader {
+            border: 4px solid #4a5568; /* Mörkare grå för dark mode */
+            border-radius: 50%;
+            border-top: 4px solid #3b82f6; /* Blå färg */
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        /* Stil för att textarea ska ha en minsta höjd */
+        #user-input {
+            min-height: 10rem; /* Motsvarar h-40 i Tailwind */
+            overflow-y: hidden; /* Dölj scrollbar när den inte behövs */
+        }
+    </style>
+</head>
+<body class="bg-gray-900 text-gray-200 flex items-center justify-center min-h-screen p-4">
+
+    <div id="app-container" class="w-full max-w-2xl bg-gray-800 rounded-2xl shadow-2xl shadow-blue-500/10 p-6 sm:p-10 transition-all duration-500">
+
+        <!-- Skärm 1: Start -->
+        <div id="start-screen" class="text-center fade-in">
+            <h1 class="text-3xl sm:text-4xl font-bold text-white mb-4">AI-driven Politisk Vägvisare</h1>
+            <p class="text-gray-300 mb-8 max-w-md mx-auto">Svara på 7 frågor med egna ord. Vår AI analyserar dina svar och ger dig en indikation på vilka partier som matchar din profil.</p>
+            <button id="start-btn" class="w-full sm:w-auto bg-blue-600 text-white font-bold py-3 px-10 rounded-lg hover:bg-blue-700 transition-colors shadow-md text-lg">
+                Starta Vägvisaren
+            </button>
+        </div>
+
+        <!-- Skärm 2: Frågor -->
+        <div id="question-screen" class="hidden fade-in">
+            <div class="mb-6">
+                <div class="flex justify-between items-center mb-1">
+                    <label class="text-sm font-medium text-gray-300">Total analyskvalitet</label>
+                    <span id="quality-text" class="text-sm font-medium text-gray-400 transition-colors">Börja skriva...</span>
+                </div>
+                <p class="text-xs text-gray-500 -mt-1 mb-2">(Fylls på efter varje fråga du besvarar)</p>
+                <div class="w-full bg-gray-700 rounded-full h-2.5">
+                    <div id="quality-bar" class="h-2.5 rounded-full transition-all duration-300" style="width: 0%"></div>
+                </div>
+            </div>
+
+            <p id="question-counter" class="text-sm font-semibold text-blue-400 mb-2">Fråga 1 av 7</p>
+            <h2 id="question-title" class="text-2xl font-bold text-white mb-4"></h2>
+            <textarea id="user-input" class="w-full p-3 bg-gray-700 border-2 border-gray-600 rounded-lg text-white placeholder:text-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition resize-none" placeholder="Beskriv dina åsikter här..."></textarea>
+            
+            <!-- Knappbehållare för Föregående/Nästa -->
+            <div class="w-full mt-4 flex gap-4">
+                <button id="back-btn" class="w-1/3 bg-gray-600 text-gray-200 font-bold py-3 px-6 rounded-lg hover:bg-gray-500 transition-colors shadow-md">
+                    Föregående
+                </button>
+                <button id="next-btn" class="w-2/3 bg-blue-600 text-white font-bold py-3 px-6 rounded-lg hover:bg-blue-700 transition-colors shadow-md">
+                    Nästa fråga
+                </button>
+            </div>
+        </div>
+
+        <!-- Skärm 3: Laddar -->
+        <div id="loading-screen" class="hidden fade-in text-center">
+            <div class="loader mx-auto"></div>
+            <p class="text-gray-400 mt-4">AI:n analyserar dina svar. Detta kan ta en liten stund...</p>
+        </div>
+
+        <!-- Skärm 4: Resultat -->
+        <div id="result-screen" class="hidden fade-in">
+            <h2 class="text-3xl font-bold text-white mb-2 text-center">Din AI-analys</h2>
+            <div id="results-container" class="mt-6 space-y-6">
+                <!-- Resultat från AI:n visas här -->
+            </div>
+            <div class="mt-8 text-center">
+                 <p class="text-sm text-gray-500 mb-4">Detta är en AI-genererad tolkning. Besök partiernas hemsidor för att bilda din egen uppfattning.</p>
+                <button id="restart-btn" class="bg-gray-700 text-gray-200 font-bold py-3 px-10 rounded-lg hover:bg-gray-600 transition-colors">
+                    Börja om
+                </button>
+            </div>
+        </div>
+
+    </div>
+
+    <script>
+        // --- GRUNDLÄGGANDE INSTÄLLNINGAR OCH ELEMENT ---
+        const startScreen = document.getElementById('start-screen');
+        const questionScreen = document.getElementById('question-screen');
+        const loadingScreen = document.getElementById('loading-screen');
+        const resultScreen = document.getElementById('result-screen');
+        
+        const startBtn = document.getElementById('start-btn');
+        const nextBtn = document.getElementById('next-btn');
+        const backBtn = document.getElementById('back-btn');
+        const restartBtn = document.getElementById('restart-btn');
+        
+        const questionCounter = document.getElementById('question-counter');
+        const questionTitle = document.getElementById('question-title');
+        const userInput = document.getElementById('user-input');
+        const resultsContainer = document.getElementById('results-container');
+        
+        const qualityBar = document.getElementById('quality-bar');
+        const qualityText = document.getElementById('quality-text');
+        
+        const partyData = {
+            S: { name: 'Socialdemokraterna', color: 'bg-red-500' },
+            M: { name: 'Moderaterna', color: 'bg-blue-500' },
+            SD: { name: 'Sverigedemokraterna', color: 'bg-yellow-400' },
+            C: { name: 'Centerpartiet', color: 'bg-green-700' },
+            V: { name: 'Vänsterpartiet', color: 'bg-red-700' },
+            KD: { name: 'Kristdemokraterna', color: 'bg-sky-700' },
+            L: { name: 'Liberalerna', color: 'bg-sky-400' },
+            MP: { name: 'Miljöpartiet', color: 'bg-green-500' }
+        };
+
+        const questions = [
+            "Ekonomi & Företagande: Vad anser du är viktigast för Sveriges ekonomi? Ska fokus ligga på att stödja företag och sänka skatter, eller på att stärka den offentliga sektorn och sociala skyddsnät?",
+            "Välfärd (Skola & Vård): Hur ser du på privata företag inom skola och vård? Är valfrihet och konkurrens det viktigaste, eller en jämlik, offentligt driven välfärd utan vinstintresse?",
+            "Klimat & Miljö: Hur bör Sverige hantera klimatförändringarna? Genom teknisk innovation och marknadslösningar som koldioxidskatt, eller genom striktare lagar, regleringar och livsstilsförändringar?",
+            "Arbetsmarknad & Jobb: Vad är det bästa sättet att få fler i arbete? Genom att göra det enklare för företag att anställa och avskeda, eller genom statliga insatser som utbildning och subventionerade jobb?",
+            "Lagar & Trygghet: Hur skapar vi ett tryggare samhälle? Genom hårdare straff och fler poliser, eller genom att förebygga brott genom att minska sociala klyftor och satsa på skolan?",
+            "Invandring & Integration: Vad är din syn på invandring? Bör Sverige ha en generös invandring med fokus på humanitära skäl, eller en mer restriktiv politik med höga krav på anpassning och självförsörjning?",
+            "Sverige & EU: Hur ser du på Sveriges medlemskap i EU? Bör vi fördjupa vårt samarbete och integreras mer, eller värna om vårt nationella självbestämmande och vara försiktiga med att ge mer makt till Bryssel?"
+        ];
+
+        let currentQuestionIndex = 0;
+        let userAnswers = [];
+
+        // --- FUNKTIONER FÖR ATT STYRA APPLIKATIONEN ---
+
+        function showScreen(screen) {
+            [startScreen, questionScreen, loadingScreen, resultScreen].forEach(s => s.classList.add('hidden'));
+            screen.classList.remove('hidden');
+        }
+
+        function startQuiz() {
+            currentQuestionIndex = 0;
+            userAnswers = new Array(questions.length).fill("");
+            showQuestion();
+            showScreen(questionScreen);
+        }
+
+        function showQuestion() {
+            questionCounter.textContent = `Fråga ${currentQuestionIndex + 1} av ${questions.length}`;
+            questionTitle.textContent = questions[currentQuestionIndex];
+            userInput.value = userAnswers[currentQuestionIndex] || '';
+            updateQualityIndicator(); 
+            setTimeout(autoResizeTextarea, 0); 
+            
+            nextBtn.textContent = (currentQuestionIndex === questions.length - 1) ? "Analysera mina svar" : "Nästa fråga";
+            if (currentQuestionIndex === 0) {
+                backBtn.classList.add('hidden');
+                nextBtn.classList.remove('w-2/3');
+                nextBtn.classList.add('w-full');
+            } else {
+                backBtn.classList.remove('hidden');
+                nextBtn.classList.remove('w-full');
+                nextBtn.classList.add('w-2/3');
+            }
+        }
+
+        function handleNextQuestion() {
+            const answer = userInput.value;
+            if (answer.trim().length < 20) {
+                alert("Försök att skriva ett lite längre svar (minst 20 tecken) för att analysen ska bli så bra som möjligt.");
+                return;
+            }
+            userAnswers[currentQuestionIndex] = answer;
+            
+            currentQuestionIndex++;
+            if (currentQuestionIndex < questions.length) {
+                showQuestion();
+            } else {
+                handleAnalysis();
+            }
+        }
+
+        function handlePreviousQuestion() {
+            if (currentQuestionIndex > 0) {
+                userAnswers[currentQuestionIndex] = userInput.value;
+                currentQuestionIndex--;
+                showQuestion();
+            }
+        }
+
+        function updateQualityIndicator() {
+            const totalLength = userAnswers.reduce((sum, answer, index) => {
+                const currentAnswerLength = (index === currentQuestionIndex) ? userInput.value.trim().length : (answer || "").trim().length;
+                return sum + currentAnswerLength;
+            }, 0);
+            
+            const targetLength = 700; 
+            let percentage = Math.min(100, (totalLength / targetLength) * 100);
+            
+            let colorClass, feedbackText, textColor;
+
+            if (totalLength >= targetLength) {
+                [colorClass, feedbackText, textColor] = ['bg-green-500', 'Utmärkt!', 'text-green-400'];
+            } else if (totalLength >= targetLength * 0.6) {
+                [colorClass, feedbackText, textColor] = ['bg-yellow-500', 'Bra', 'text-yellow-400'];
+            } else if (totalLength >= targetLength * 0.2) {
+                [colorClass, feedbackText, textColor] = ['bg-orange-500', 'Okej', 'text-orange-400'];
+            } else if (totalLength > 0) {
+                [colorClass, feedbackText, textColor] = ['bg-red-500', 'Mer text behövs', 'text-red-400'];
+            } else {
+                 [colorClass, feedbackText, textColor] = ['bg-gray-700', 'Börja skriva...', 'text-gray-400'];
+            }
+
+            qualityBar.style.width = `${percentage}%`;
+            qualityBar.className = `h-2.5 rounded-full transition-all duration-300 ${colorClass}`;
+            qualityText.textContent = feedbackText;
+            qualityText.className = `text-sm font-medium transition-colors ${textColor}`;
+        }
+        
+        function autoResizeTextarea() {
+            userInput.style.height = 'auto'; 
+            userInput.style.height = userInput.scrollHeight + 'px'; 
+        }
+
+        // --- FUNKTIONER FÖR AI-ANALYSHANTERING ---
+
+        async function handleAnalysis() {
+            showScreen(loadingScreen);
+            const fullText = userAnswers.map((answer, index) => `Fråga: "${questions[index]}"\nSvar: "${answer}"`).join('\n\n');
+
+            const systemPrompt = `
+                Du är en expert på svensk politik. Analysera följande text som innehåller en användares svar på sju specifika politiska frågor.
+                Baserat på den samlade texten, identifiera användarens kärnvärderingar och politiska åsikter.
+                Gör en uppskattning av vilka svenska riksdagspartier (S, M, SD, C, V, KD, L, MP) som bäst matchar dessa åsikter.
+                Svara ALLTID i ett JSON-format som följer det specificerade schemat.
+                Ge en kort, neutral och övergripande sammanfattning av analysen.
+                Rangordna de tre partier som matchar bäst och ge en kort, konkret motivering för varje, kopplad till användarens svar.
+                Presentera matchningen som ett heltal mellan 0 och 100.
+            `;
+            
+            const prompt = `${systemPrompt}\n\nAnvändarens svar:\n${fullText}`;
+
+            try {
+                const result = await callGeminiAPI(prompt);
+                displayResults(result);
+            } catch (error) {
+                console.error("API Error:", error);
+                displayError("Kunde inte genomföra analysen. Kontrollera att din API-nyckel är korrekt och försök igen.");
+            }
+        }
+        
+        async function callGeminiAPI(prompt, retries = 3, delay = 1000) {
+            // API-nyckeln är nu tillbaka direkt i koden.
+            const apiKey = "AIzaSyC6tVeKaxCylThX5HEq9Jbu-KegZAGN2oE"; 
+            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-05-20:generateContent?key=${apiKey}`;
+
+            const payload = {
+                contents: [{ role: "user", parts: [{ text: prompt }] }],
+                generationConfig: {
+                    responseMimeType: "application/json",
+                    responseSchema: {
+                        type: "OBJECT",
+                        properties: {
+                            analysisSummary: { type: "STRING" },
+                            partyMatches: {
+                                type: "ARRAY",
+                                items: {
+                                    type: "OBJECT",
+                                    properties: {
+                                        party: { type: "STRING", enum: ["S", "M", "SD", "C", "V", "KD", "L", "MP"] },
+                                        matchScore: { type: "NUMBER" },
+                                        justification: { type: "STRING" }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            };
+            
+            try {
+                const response = await fetch(apiUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+
+                if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
+                const data = await response.json();
+                
+                if (data.candidates?.[0]?.content?.parts?.[0]) {
+                    return JSON.parse(data.candidates[0].content.parts[0].text);
+                } else {
+                    throw new Error("Oväntat eller tomt svar från API.");
+                }
+            } catch (error) {
+                if (retries > 0) {
+                    await new Promise(res => setTimeout(res, delay));
+                    return callGeminiAPI(prompt, retries - 1, delay * 2);
+                } else {
+                    throw error;
+                }
+            }
+        }
+
+        // --- FUNKTIONER FÖR ATT VISA RESULTAT OCH FEL ---
+
+        function displayResults(result) {
+            showScreen(resultScreen);
+            resultsContainer.innerHTML = `
+                <div class="bg-gray-900/50 p-4 rounded-lg">
+                    <h3 class="font-bold text-white mb-2">Sammanfattning av din profil</h3>
+                    <p class="text-gray-300">${result.analysisSummary}</p>
+                </div>
+            `;
+
+            result.partyMatches.sort((a, b) => b.matchScore - a.matchScore).forEach(match => {
+                const party = partyData[match.party];
+                if (!party) return; 
+
+                const partyElement = document.createElement('div');
+                partyElement.className = 'p-4 border border-gray-700 rounded-lg';
+                partyElement.innerHTML = `
+                    <div class="flex justify-between items-center mb-2">
+                        <h3 class="text-xl font-bold text-white">${party.name}</h3>
+                        <span class="text-lg font-bold text-gray-200">${match.matchScore}% match</span>
+                    </div>
+                    <div class="w-full bg-gray-700 rounded-full h-4 mb-3">
+                        <div class="${party.color} h-4 rounded-full" style="width: ${match.matchScore}%"></div>
+                    </div>
+                    <p class="text-gray-400 text-sm"><span class="font-semibold text-gray-300">Motivering:</span> ${match.justification}</p>
+                `;
+                resultsContainer.appendChild(partyElement);
+            });
+        }
+        
+        function displayError(message) {
+            showScreen(resultScreen);
+            resultsContainer.innerHTML = `
+                <div class="bg-red-900/50 border border-red-500 text-red-300 px-4 py-3 rounded-lg" role="alert">
+                    <strong class="font-bold">Ett fel uppstod!</strong>
+                    <span class="block sm:inline">${message}</span>
+                </div>
+            `;
+        }
+
+        // --- EVENT LISTENERS ---
+        startBtn.addEventListener('click', startQuiz);
+        nextBtn.addEventListener('click', handleNextQuestion);
+        backBtn.addEventListener('click', handlePreviousQuestion);
+        restartBtn.addEventListener('click', () => showScreen(startScreen));
+        userInput.addEventListener('input', () => {
+            updateQualityIndicator();
+            autoResizeTextarea();
+        });
+
+    </script>
+</body>
+</html>
